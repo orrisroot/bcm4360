@@ -1,0 +1,15 @@
+bcm4360-firmware
+================
+
+This package contains /usr/lib/firmware/bcm4360/bcm4360-data.bin: Broadcom's
+BCM4360 MAC microcode, initialization values, PHY/radio calibration tables
+and CLM regulatory database.
+
+The data was cut by scripts/bcm4360-fwcut.py from Broadcom's
+hybrid-v35_64-nodebug-pcoem-6_30_223_271.tar.gz (wlc_hybrid.o_shipped,
+SHA-256 352a6e349f74c69b78e76f68c63752c99b8f6b22dc942af531b754211d7f4743).
+
+The project's GPL-2.0 license covers the driver code and scripts, not this
+Broadcom data.  It is intended for use with the bcm4360_open driver on the
+machine that built this package; do not redistribute it without checking
+Broadcom's license terms.

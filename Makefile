@@ -137,5 +137,63 @@ check:
 	sh tests/amsdu.sh
 	sh tests/erom.sh
 
-.PHONY: all open fetch clean install uninstall check
+# ---- RPM-based distributions (Fedora/RHEL/etc.; needs rpm-build and mock) ---
+# These targets are only for RPM-based distributions.  Other distributions use
+# the generic install/uninstall targets above (or their own packaging).
+RPM_TOPDIR ?= $(CURDIR)/rpmbuild
+MOCK_CONFIG ?= fedora-45-x86_64
+MOCK_RESULTS ?= $(RPM_TOPDIR)/mock-results
+
+rpm-sources:
+	@sh scripts/fetch-blob.sh --check || sh scripts/fetch-blob.sh
+	mkdir -p $(RPM_TOPDIR)/SOURCES $(RPM_TOPDIR)/BUILD $(RPM_TOPDIR)/RPMS \
+		$(RPM_TOPDIR)/SRPMS $(RPM_TOPDIR)/SPECS
+	git ls-files -z --cached --others --exclude-standard | \
+		tar --null -T - --sort=name \
+		--transform 's,^,bcm4360-$(BCM4360_VERSION)/,' \
+		-czf $(RPM_TOPDIR)/SOURCES/bcm4360-$(BCM4360_VERSION).tar.gz
+	cp -f lib/wlc_hybrid.o_shipped $(RPM_TOPDIR)/SOURCES/wlc_hybrid.o_shipped
+
+# binary RPMs for RPM-based distributions
+rpm: rpm-sources
+	rpmbuild -bb --define "_topdir $(RPM_TOPDIR)" packaging/bcm4360.spec
+	@echo "Built RPMs:"
+	@ls -1 $(RPM_TOPDIR)/RPMS/noarch/*.rpm
+
+# full .src.rpm for RPM-based distributions (includes Broadcom's object)
+rpm-src: rpm-sources
+	rpmbuild -bs --define "_topdir $(RPM_TOPDIR)" --define "with_blob 1" \
+		packaging/bcm4360.spec
+	@echo "Built source RPM:"
+	@find $(RPM_TOPDIR)/SRPMS -maxdepth 1 -name '*.src.rpm' ! -name '*.nosrc.rpm'
+
+# .nosrc.rpm for RPM-based distributions (Broadcom's object is omitted)
+rpm-nosrc: rpm-sources
+	rpmbuild -bs --define "_topdir $(RPM_TOPDIR)" packaging/bcm4360.spec
+	@echo "Built source RPM:"
+	@ls -1 $(RPM_TOPDIR)/SRPMS/*.nosrc.rpm
+
+# build binary RPMs in mock from the full .src.rpm (RPM-based distributions only)
+rpm-mock: rpm-src
+	@mkdir -p $(MOCK_RESULTS)
+	mock -r $(MOCK_CONFIG) --rebuild \
+		$$(find $(RPM_TOPDIR)/SRPMS -maxdepth 1 -name '*.src.rpm' ! -name '*.nosrc.rpm' | head -n 1) \
+		--resultdir $(MOCK_RESULTS)
+	@echo "Built RPMs:"
+	@ls -1 $(MOCK_RESULTS)/*.noarch.rpm
+
+# build binary RPMs in mock from the .nosrc.rpm (RPM-based distributions only)
+rpm-mock-nosrc: rpm-nosrc
+	@mkdir -p $(MOCK_RESULTS)
+	mock -r $(MOCK_CONFIG) --init
+	mock -r $(MOCK_CONFIG) --copyin lib/wlc_hybrid.o_shipped /builddir/build/SOURCES/
+	mock -r $(MOCK_CONFIG) --no-clean --rebuild \
+		$(RPM_TOPDIR)/SRPMS/*.nosrc.rpm --resultdir $(MOCK_RESULTS)
+	@echo "Built RPMs:"
+	@ls -1 $(MOCK_RESULTS)/*.noarch.rpm
+
+rpm-clean:
+	rm -rf $(RPM_TOPDIR)
+
+.PHONY: all open fetch clean install uninstall check rpm rpm-sources rpm-src rpm-nosrc rpm-mock rpm-mock-nosrc rpm-clean
 endif
